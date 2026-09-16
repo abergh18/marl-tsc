@@ -1,5 +1,10 @@
-# marl-tsc
-Group project - multi-agent reinforcement learning for traffic signal control
+# MARL Traffic Signal Control
+
+This project studies peer rewarding in multi-agent reinforcement learning (MARL) for traffic signal control. It uses SUMO road simulations to compare standard MAPPO with a version where nearby traffic lights can share part of their reward.
+
+The aim is to explore whether traffic lights can learn to work together more effectively when they are able to support nearby junctions. Each traffic light is treated as an independent learning agent that chooses signal phases based on local traffic conditions. The project measures how peer rewarding affects traffic flow, queue lengths, waiting times, and overall rewards compared with standard MARL and simple baselines.
+
+The code includes tools to build traffic networks, train and evaluate agents, run repeatable experiments, and compare results across multiple runs.
 
 ## Setup
 
@@ -10,11 +15,10 @@ pip install -r requirements.txt
 pip install -e .
 ```
 
-## Layout
+## Code structure
 
-- `notebooks/main_flow.ipynb` is the main experiment recipe.
-- `src/marl_tsc/simulation_generator.py` builds the SUMO network, trips, routes, and config.
-- `src/marl_tsc/traffic_env.py` contains the PettingZoo multi-agent SUMO environment.
-- `src/marl_tsc/training.py` contains training and evaluation helpers.
-- `src/marl_tsc/mappo.py` contains the minimal educational MAPPO baseline.
-- `src/marl_tsc/baselines.py` contains simple baseline action helpers.
+- `notebooks/single_run.ipynb` runs one experiment and is the simplest place to start.
+- `notebooks/batch_run.ipynb` runs repeated experiments for comparison and produces summary results.
+- `src/marl_tsc/` contains the simulation setup, traffic environment, MAPPO training code, peer-rewarding wrapper, and evaluation helpers used by both notebooks.
+
+Run a notebook from top to bottom after completing the setup. The notebooks can be used locally or in Google Colab.

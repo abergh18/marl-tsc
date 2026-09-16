@@ -271,7 +271,7 @@ class SimulationGenerator:
         if self.vtypes_file is not None:
             base_args.extend(["--additional-files", str(self.vtypes_file)])
     
-        # Peak trips
+        # More frequent departures create the busier part of the simulation.
         subprocess.run(base_args + [
             "-o", str(peak_trips),
             "--begin", "0",
@@ -280,7 +280,7 @@ class SimulationGenerator:
             "--prefix", "peak_",
         ], check=True)
     
-        # Off-peak trips
+        # Fewer departures represent quieter traffic later in the run.
         subprocess.run(base_args + [
             "-o", str(offpeak_trips),
             "--begin", str(peak_end),
@@ -289,7 +289,7 @@ class SimulationGenerator:
             "--prefix", "offpeak_",
         ], check=True)
     
-        # Merge with duarouter
+        # Combine both periods into the route file used by SUMO.
         subprocess.run([
             "duarouter",
             "-n", str(self.network_file),
