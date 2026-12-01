@@ -22,3 +22,19 @@ pip install -e .
 - `src/marl_tsc/` contains the simulation setup, traffic environment, MAPPO training code, peer-rewarding wrapper, and evaluation helpers used by both notebooks.
 
 Run a notebook from top to bottom after completing the setup. The notebooks can be used locally or in Google Colab.
+
+## Study
+
+This project was developed for a study on Peer Rewarding in Multi-Agent Reinforcement Learning for Traffic Signal Control.
+
+### Contributions
+
+Andrew Bergh: Conceptualisation, Methodology, Software, Investigation, Writing - Original Draft, Writing - Review and Editing.
+
+Zak Fayle-Waters: Conceptualisation, Methodology, Software, Investigation, Writing - Original Draft, Writing - Review and Editing.
+
+Tom Hull: Conceptualisation, Methodology, Software, Investigation, Writing - Original Draft, Writing - Review and Editing.
+
+Marco Perez Hernandez: Conceptualisation, Methodology, Review and Editing, Supervision.
+
+Yang Li: Conceptualisation, Software
