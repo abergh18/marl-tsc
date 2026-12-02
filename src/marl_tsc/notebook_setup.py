@@ -1,9 +1,4 @@
-"""Runtime setup helpers shared by the project notebooks.
-
-The notebook imports this module instead of carrying separate Colab and local
-setup blocks.  Keeping it at the repository root makes it importable before
-the ``src`` directory has been added to ``sys.path``.
-"""
+"""Setup helpers shared by the project notebooks."""
 
 from __future__ import annotations
 
@@ -19,7 +14,7 @@ DEFAULT_DRIVE_OUTPUT_DIR = (
 
 
 def setup_notebook(in_colab: bool, root: Path) -> None:
-    """Configure paths and dependencies after the notebook locates the project."""
+    """Set up paths and dependencies for a notebook run."""
     if in_colab:
         _setup_colab_dependencies(root)
     _prepend_sys_path(root / "src")
@@ -28,7 +23,7 @@ def setup_notebook(in_colab: bool, root: Path) -> None:
 
 
 def enable_colab_downloads(in_colab: bool) -> None:
-    """Apply Colab's browser-like user agent required by the city download."""
+    """Enable the city-network download when using Colab."""
     if not in_colab:
         return
 
@@ -38,7 +33,7 @@ def enable_colab_downloads(in_colab: bool) -> None:
 
 
 def mount_drive_output(in_colab: bool, output_dir: str = DEFAULT_DRIVE_OUTPUT_DIR) -> Path:
-    """Mount Google Drive in Colab and return the selected output directory."""
+    """Mount Google Drive and return the output folder."""
     if not in_colab:
         raise RuntimeError("Google Drive output is available only when running in Colab.")
 
@@ -49,7 +44,7 @@ def mount_drive_output(in_colab: bool, output_dir: str = DEFAULT_DRIVE_OUTPUT_DI
 
 
 def _setup_colab_dependencies(root: Path) -> None:
-    """Install Colab-only dependencies and expose SUMO's tool modules."""
+    """Install the packages needed when running in Colab."""
     import subprocess
 
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "eclipse-sumo"], check=True)

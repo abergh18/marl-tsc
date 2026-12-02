@@ -455,7 +455,7 @@ class SumoTrafficEnv(ParallelEnv):
         return local_queue, mean_local_queue, max_local_queue
 
     def _reward_for_agent(self, agent: str) -> float:
-
+        # Reward shorter queues, while discouraging unnecessary phase changes.
         _, mean_local_queue, _ = self._local_queue_stats(agent)
         previous_queue = self._previous_mean_local_queue.get(agent, mean_local_queue)
         queue_improvement = previous_queue - mean_local_queue
@@ -487,6 +487,7 @@ class SumoTrafficEnv(ParallelEnv):
         satisfied. Early change requests are ignored.
         """
         traci = self._import_traci()
+        # Store requested changes while their yellow transition is active.
         pending_switches: dict[str, list[int]] = {}
 
         for agent in self.agents:
@@ -531,6 +532,7 @@ class SumoTrafficEnv(ParallelEnv):
             if should_switch:
                 phase_index = self._tls_to_green_phases[agent][target_action]
                 if self.yellow_seconds:
+                    # Show yellow before giving right of way to the new phase.
                     current_state = traci.trafficlight.getRedYellowGreenState(agent)
                     target_state = self._tls_to_green_states[agent][target_action]
                     yellow_state = self._yellow_transition_state(current_state, target_state)
@@ -549,7 +551,7 @@ class SumoTrafficEnv(ParallelEnv):
             # Track whether the junction actually changed state this step.
             self._switched_last_step[agent] = switched
 
-        # Perform the actual physics steps in SUMO.
+        # Advance SUMO once for every second represented by this action.
         arrived_vehicles = 0
         for _ in range(self.seconds_per_action):
             traci.simulationStep()
@@ -610,6 +612,7 @@ class SumoTrafficEnv(ParallelEnv):
                 float(max(waiting_times)) if waiting_times else 0.0
             )
 
+        # Build the next state only after the latest traffic data is available.
         observations = self._get_obs()
         rewards = {agent: self._reward_for_agent(agent) for agent in self.agents}
 
