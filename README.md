@@ -35,6 +35,6 @@ Zak Fayle-Waters: Conceptualisation, Methodology, Software, Investigation, Writi
 
 Tom Hull: Conceptualisation, Methodology, Software, Investigation, Writing - Original Draft, Writing - Review and Editing.
 
-Marco Perez Hernandez: Conceptualisation, Methodology, Review and Editing, Supervision.
+Yang Li: Conceptualisation, Software, Writing - Review and Editing
 
-Yang Li: Conceptualisation, Software
+Marco Perez Hernandez: Conceptualisation, Methodology, Writing - Review and Editing, Supervision.
