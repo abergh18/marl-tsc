@@ -1,10 +1,4 @@
-"""
-training.py
-
-Training, evaluation, and plotting helpers for the MARL traffic environment.
-Provides utilities for running stable-baselines3 algorithms and evaluating
-custom policies with real-world traffic constraints.
-"""
+"""Training, evaluation, and plotting helpers for the traffic experiments."""
 
 from __future__ import annotations
 
@@ -18,7 +12,7 @@ import numpy as np
 
 
 def _make_vec_env(env):
-    """Convert a PettingZoo ParallelEnv into an SB3-compatible VecEnv."""
+    """Prepare the traffic environment for Stable Baselines3."""
     import supersuit as ss
 
     vec_env = ss.pettingzoo_env_to_vec_env_v1(env)
@@ -240,6 +234,7 @@ def evaluate_policy(
     total_completed_steps = 0
 
     for episode_index in range(episodes):
+        # Use a different fixed seed for each episode so policies face the same runs.
         random.seed(seed + episode_index)
         np.random.seed(seed + episode_index)
         
@@ -277,6 +272,7 @@ def evaluate_policy(
                 
                 observations, rewards, _, truncations, infos = env.step(actions)
 
+                # Use the original traffic reward when comparing peer-rewarding policies.
                 episode_reward += float(sum(
                     infos.get(agent, {}).get("raw_traffic_reward", r)
                     for agent, r in rewards.items()

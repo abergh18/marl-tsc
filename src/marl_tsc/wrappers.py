@@ -1,10 +1,4 @@
-"""
-wrappers.py
-
-Contains custom PettingZoo wrappers for the MARL traffic signal control environment.
-These wrappers modify action spaces, enforce real-world traffic constraints, 
-and implement peer-rewarding and zero-sum gifting mechanics.
-"""
+"""Wrappers for minimum green times and peer rewarding."""
 
 from __future__ import annotations
 
@@ -15,11 +9,7 @@ from pettingzoo.utils.wrappers import BaseParallelWrapper
 
 
 class MinimumGreenTimeWrapper(BaseParallelWrapper):
-    """
-    Forces agents to hold a traffic phase for a minimum number of steps 
-    before they are allowed to switch again. This prevents agents from 
-    spamming the traffic lights and creates realistic traffic flow.
-    """
+    """Keeps a traffic light on a phase for a minimum number of steps."""
 
     def __init__(self, env, min_green_steps=10):
         super().__init__(env)
@@ -56,11 +46,11 @@ class MinimumGreenTimeWrapper(BaseParallelWrapper):
         return self.env.step(overridden_actions)
 
 
-# ── Zero-sum gifting ──────────────────────────────────────────────────────────
+# Peer rewarding
 
 
 class ZeroSumCalculator:
-    """Zero-sum reward redistribution logic restricted to local neighbours."""
+    """Shares part of an agent's reward with its neighbouring agents."""
 
     def __init__(self, num_divisions: int):
         self.num_divisions = num_divisions
@@ -73,7 +63,7 @@ class ZeroSumCalculator:
         agent_ids: list[str],
         neighbours: dict[str, list[str]],
     ) -> dict[str, float]:
-        """Apply zero-sum redistribution only among neighbouring agents."""
+        """Redistribute rewards between neighbouring agents."""
         num_agents = len(agent_ids)
 
         if num_agents < 2:
@@ -108,7 +98,7 @@ class ZeroSumCalculator:
         gifting_actions: dict[str, int],
         agent_ids: list[str],
     ) -> dict[str, float]:
-        """Compute gifting statistics for logging."""
+        """Return simple gifting statistics for the training history."""
         fractions = [
             gifting_actions[agent] * self.portion_size
             for agent in agent_ids
@@ -133,9 +123,7 @@ class ZeroSumCalculator:
 
 
 class PeerRewardingWrapper(BaseParallelWrapper):
-    """
-    PettingZoo wrapper implementing zero-sum peer reward sharing among neighbours.
-    """
+    """Adds a peer-rewarding action to each traffic-light agent."""
 
     def __init__(self, env, division: int | None = None, k_peers: int = 3):
         super().__init__(env)
@@ -145,9 +133,10 @@ class PeerRewardingWrapper(BaseParallelWrapper):
         self.calculator = ZeroSumCalculator(num_divisions=self.division)
         self.k =k_peers
         
-        # We start with this empty, and populate it once the simulation boots up
+        # Neighbours are found after the simulation starts.
         self.neighbours = None
 
+        # Each action selects a traffic phase and a gift amount.
         self.action_spaces = {
             agent: MultiDiscrete([
                 env.action_space(agent).n,
@@ -157,12 +146,12 @@ class PeerRewardingWrapper(BaseParallelWrapper):
         }
         
     def _discover_neighbours_via_traci(self) -> dict[str, list[str]]:
-        """Queries the live TraCI simulation to find the physical centre of each intersection."""
+        """Find each intersection's closest neighbours in the running simulation."""
         traci = self.env.unwrapped._traci
         valid_agents = self.possible_agents
         agent_coords = {}
         
-        # 1. Ask TraCI for the exact coordinates of every traffic light
+        # Find the location of each traffic light.
         for agent in valid_agents:
             try:
                 lanes = traci.trafficlight.getControlledLanes(agent)
@@ -171,21 +160,19 @@ class PeerRewardingWrapper(BaseParallelWrapper):
                     
                 x_sum, y_sum = 0.0, 0.0
                 for lane in lanes:
-                    # Get the shape points of the lane
                     shape = traci.lane.getShape(lane)
-                    # The last point is where the lane hits the traffic light
+                    # The final lane point is at the traffic light.
                     x, y = shape[-1]
                     x_sum += x
                     y_sum += y
                     
-                # Find the centre point of the junction
                 avg_x = x_sum / len(lanes)
                 avg_y = y_sum / len(lanes)
                 agent_coords[agent] = (avg_x, avg_y)
             except Exception:
                 pass
                 
-        # 2. Link each agent to its physically closest neighbours
+        # Link each traffic light to its closest neighbours.
         neighbours = {agent: set() for agent in valid_agents}
         k_neighbours = min(self.k, len(valid_agents) - 1)
         
@@ -201,17 +188,15 @@ class PeerRewardingWrapper(BaseParallelWrapper):
                     continue
                 
                 x2, y2 = agent_coords[other_agent]
-                # Calculate direct physical distance between the junctions
                 dist = math.hypot(x2 - x1, y2 - y1)
                 distances.append((dist, other_agent))
                 
-            # Sort by shortest distance
             distances.sort(key=lambda item: item[0])
             for dist, closest_agent in distances[:k_neighbours]:
                 neighbours[agent].add(closest_agent)
                 neighbours[closest_agent].add(agent)
                 
-        # Fallback for any agents that completely failed to register in TraCI
+        # Use all other agents if a location could not be found.
         for agent in valid_agents:
             if not neighbours[agent]:
                 neighbours[agent] = [other for other in valid_agents if other != agent]
@@ -224,7 +209,7 @@ class PeerRewardingWrapper(BaseParallelWrapper):
     def reset(self, seed=None, options=None):
         obs, infos = self.env.reset(seed=seed, options=options)
         
-        # We trigger the discovery here because the simulation is now guaranteed to be running
+        # The simulation must be running before neighbours can be found.
         if self.neighbours is None:
             self.neighbours = self._discover_neighbours_via_traci()
             print("\n=============================================")
@@ -241,6 +226,7 @@ class PeerRewardingWrapper(BaseParallelWrapper):
         gifting_actions = {}
 
         for agent, action in actions.items():
+            # Split the combined action back into traffic and gifting choices.
             env_actions[agent] = action[0]
             gifting_actions[agent] = action[1]
 
@@ -251,10 +237,11 @@ class PeerRewardingWrapper(BaseParallelWrapper):
         if not agent_ids:
             return obs, {}, terms, truncs, infos
 
-        # Make sure neighbours are initialised just in case step is somehow called first
+        # Keep a safe fallback if step is called before reset.
         if self.neighbours is None:
             self.neighbours = {a: [] for a in agent_ids}
 
+        # The amount given is removed from the sender and shared with neighbours.
         redistributed, received= self.calculator.redistribute(
             rewards=rewards,
             gifting_actions=gifting_actions,

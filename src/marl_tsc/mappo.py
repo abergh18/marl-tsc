@@ -1,9 +1,4 @@
-"""
-mappo.py
-
-Centralised training loop and models for the Multi-Agent Proximal Policy
-Optimisation (MAPPO) algorithm.
-"""
+"""MAPPO models and training helpers for the traffic-light agents."""
 
 from __future__ import annotations
 
@@ -17,7 +12,7 @@ def _stack_agent_observations(
     observations: dict[str, np.ndarray],
     agent_ids: tuple[str, ...],
 ) -> np.ndarray:
-    """Stacks individual agent observations into a single numpy array."""
+    """Combine observations from all agents into one array."""
     rows = [np.asarray(observations[agent], dtype=np.float32) for agent in agent_ids]
     return np.stack(rows, axis=0)
 
@@ -27,7 +22,7 @@ def _stack_agent_masks(
     agent_ids: tuple[str, ...],
     total_action_dim: int,
 ) -> np.ndarray:
-    """Builds a mask array from the environment infos to prevent illegal moves."""
+    """Build an action mask so agents only choose allowed actions."""
     if not infos:
         return np.ones((len(agent_ids), total_action_dim), dtype=np.float32)
 
@@ -43,7 +38,7 @@ def _stack_agent_masks(
 
 
 def _mask_logits(logits, mask):
-    """Sets logits at masked-out actions to heavily negative values."""
+    """Prevent masked actions from being selected."""
     import torch
 
     very_negative = torch.finfo(logits.dtype).min
@@ -58,7 +53,7 @@ def _compute_gae(
     gamma: float,
     gae_lambda: float,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Computes Generalised Advantage Estimation (GAE) targets."""
+    """Calculate the advantage values used during training."""
     advantages = np.zeros_like(rewards, dtype=np.float32)
     gae = 0.0
 
@@ -75,7 +70,7 @@ def _compute_gae(
 
 @dataclass
 class MappoModel:
-    """Trained MAPPO actor and critic bundle used for evaluation."""
+    """Trained MAPPO model used when running an experiment."""
 
     actor: Any
     critic: Any
@@ -99,7 +94,7 @@ class MappoModel:
         observation = np.asarray(observation, dtype=np.float32)
         agent_identity = np.zeros(len(self.traffic_light_ids), dtype=np.float32)
         
-        # Ensure agent_index is within bounds for safety
+        # Add the agent identity to its observation.
         if agent_index < len(agent_identity):
             agent_identity[agent_index] = 1.0
             
@@ -359,11 +354,11 @@ def train_mappo(
         rollout_log_probs: list[np.ndarray] = []
         rollout_masks: list[np.ndarray] = []
         
-        # Lists for both learning signals and actual raw metrics
+        # Store training results and raw traffic measures.
         rollout_rewards: list[np.ndarray] = []
         rollout_raw_rewards: list[np.ndarray] = []
         
-        #Capturing gifting behaviour
+        # Store peer-rewarding behaviour.
         rollout_gifting: list[np.ndarray] = []
         
         rollout_values: list[np.ndarray] = []
@@ -371,8 +366,10 @@ def train_mappo(
 
         while len(rollout_rewards) < rollout_steps and global_steps < total_timesteps:
             local_obs = _stack_agent_observations(observations, agent_ids)
+            # Give the shared policy a small marker for the current agent.
             agent_identity = np.eye(num_agents, dtype=np.float32)
             actor_obs = np.concatenate([local_obs, agent_identity], axis=1)
+            # The critic sees traffic conditions from every intersection.
             central_obs = local_obs.reshape(-1)
             mask_array = _stack_agent_masks(infos, agent_ids, total_action_dim)
 
@@ -425,17 +422,18 @@ def train_mappo(
             )
             global_reward = float(np.mean(local_rewards)) if local_rewards.size else 0.0
             
+            # Mix an agent's own reward with the average group reward.
             blended_rewards = (
                 local_reward_weight * local_rewards
                 + (1.0 - local_reward_weight) * global_reward
             )
             
-            # Extract raw traffic rewards for apples-to-apples evaluation graphs
+            # Keep raw traffic rewards for fair comparisons.
             raw_step_rewards = [
                 float(next_infos[agent_id].get("raw_traffic_reward", rewards.get(agent_id, 0.0))) 
                 for agent_id in agent_ids
             ]
-            # Collect per-agent gifting data if reward sharing is active
+            # Keep peer-rewarding data when it is enabled.
             if use_peer_reward:
                 step_gifting = {
                     agent_id: {
@@ -478,6 +476,7 @@ def train_mappo(
             infos = next_infos
 
             if done:
+                # Start a fresh SUMO episode when all traffic has finished.
                 episode_index += 1
                 episode_returns.append(current_episode_return)
                 print(
@@ -508,7 +507,7 @@ def train_mappo(
         dones_array = np.asarray(rollout_dones, dtype=np.bool_)
 
         mean_raw_reward = float(np.mean(raw_rewards_array))
-        # Save the best actor for evaluation, don't keep early training which can fluctuate from a lot of randomness
+        # Keep the best model for evaluation.
         if global_steps >= 20_000 and mean_raw_reward > best_reward:
             best_reward = mean_raw_reward
             best_actor_state = {name: value.detach().cpu().clone() for name, value in actor.state_dict().items()}
@@ -522,7 +521,7 @@ def train_mappo(
             gae_lambda,
         )
         
-        # Normalise the advantages for stable training
+        # Scale advantages before updating the model.
         advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
 
         local_obs_batch = np.concatenate(rollout_local_obs, axis=0)
@@ -600,7 +599,7 @@ def train_mappo(
 
         scheduler.step()
 
-        # Save the history using the raw rewards array for accurate visualisations
+        # Save the raw rewards for later plots.
         history.append({
             "algorithm": policy_label,
             "timestep": global_steps,
